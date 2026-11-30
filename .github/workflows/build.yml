@@ -1,0 +1,45 @@
+
+name: build
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download X-Plane SDK
+        shell: python
+        run: |
+          import urllib.request, zipfile
+          url = "https://developer.x-plane.com/wp-content/plugins/code-sample-generation/sdk_zip_files/XPSDK411.zip"
+          req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          with urllib.request.urlopen(req) as r, open("sdk.zip", "wb") as f:
+              f.write(r.read())
+          zipfile.ZipFile("sdk.zip").extractall("sdk")
+
+      - name: Build
+        shell: bash
+        run: |
+          SDKDIR=$(dirname "$(find sdk -type d -name CHeaders | head -1)")
+          SDKABS=$(cd "$SDKDIR" && pwd)
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            SDKABS=$(cygpath -m "$SDKABS")
+            cmake -B build -DXPSDK="$SDKABS" -A x64
+          else
+            cmake -B build -DXPSDK="$SDKABS" -DCMAKE_BUILD_TYPE=Release
+          fi
+          cmake --build build --config Release
+          mkdir -p out
+          cp -r build/GroundServices out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GroundServices-${{ runner.os }}
+          path: out
