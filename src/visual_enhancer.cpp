@@ -3,6 +3,10 @@
 // and rain, plus one-click looks. Menu: Plugins > Visual Enhancer.
 // Every dataref is optional: anything missing in your version is skipped and logged.
 
+#ifndef NOMINMAX
+#define NOMINMAX   // stop windows.h from defining min/max macros
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -145,7 +149,7 @@ void updateLabel(int i, int v) {
 
 // Set slider i to v: moves the UI knob (if the panel exists) and applies it to the sim.
 void setSlider(int i, int v, bool applyToSim) {
-    v = std::max(g_sl[i].minV, std::min(g_sl[i].maxV, v));
+    v = (std::max)(g_sl[i].minV, (std::min)(g_sl[i].maxV, v));
     if (g_sl[i].bar) {
         bool was = g_syncing;
         g_syncing = true;
@@ -158,7 +162,7 @@ void setSlider(int i, int v, bool applyToSim) {
 
 void syncFromSim() {
     for (int i = 0; i < kNumSliders; ++i) {
-        int v = std::max(g_sl[i].minV, std::min(g_sl[i].maxV, g_sl[i].read()));
+        int v = (std::max)(g_sl[i].minV, (std::min)(g_sl[i].maxV, g_sl[i].read()));
         if (!g_haveBaseline) g_sl[i].baseline = v;
         setSlider(i, v, false);
     }
@@ -224,7 +228,7 @@ void createPanel() {
     int sw = 0, sh = 0;
     XPLMGetScreenSize(&sw, &sh);
     int left = 100;
-    int top = std::max(H + 20, sh - 100);
+    int top = (std::max)(H + 20, sh - 100);
 
     g_win = XPCreateWidget(left, top, left + W, top - H, 1, "Visual Enhancer", 1, nullptr,
                            xpWidgetClass_MainWindow);
