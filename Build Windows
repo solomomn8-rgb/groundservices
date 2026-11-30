@@ -1,0 +1,64 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      # ------------------------------------------------------------------------
+      # Download the X-Plane 12 SDK. Adjust the URL/version as needed.
+      # ------------------------------------------------------------------------
+      - name: Download X-Plane SDK
+        run: |
+          $url = "https://developer.x-plane.com/sdk/X-Plane-SDK.zip"
+          $out = "$env:RUNNER_TEMP\X-Plane-SDK.zip"
+          Invoke-WebRequest -Uri $url -OutFile $out
+          Expand-Archive -Path $out -DestinationPath "$env:RUNNER_TEMP\X-Plane-SDK"
+          # Find the SDK root that contains C headers/XPLM
+          $sdkRoot = Get-ChildItem -Path "$env:RUNNER_TEMP\X-Plane-SDK" -Directory | Select-Object -First 1
+          echo "XPLANE_SDK_DIR=$($sdkRoot.FullName)" >> $env:GITHUB_ENV
+
+      - name: Verify SDK headers
+        run: |
+          if (-not (Test-Path "$env:XPLANE_SDK_DIR\C headers\XPLM\XPLMDefs.h")) {
+            Write-Error "XPLMDefs.h not found under $env:XPLANE_SDK_DIR"
+            exit 1
+          }
+          Write-Host "SDK found at: $env:XPLANE_SDK_DIR"
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DXPLANE_SDK_DIR="$env:XPLANE_SDK_DIR" `
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build plugin
+        run: |
+          cmake --build build --config Release
+
+      - name: Show build output
+        run: |
+          Get-ChildItem -Path "build\Release\win.xpl" -ErrorAction SilentlyContinue
+
+      # ------------------------------------------------------------------------
+      # Optional: upload the .xpl as an artifact
+      # ------------------------------------------------------------------------
+      - name: Upload win.xpl artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CustomWeather-win.xpl
+          path: build\Release\win.xpl
