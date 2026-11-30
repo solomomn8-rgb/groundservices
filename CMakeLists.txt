@@ -1,63 +1,96 @@
-cmake_minimum_required(VERSION 3.15)
-project(XPlanePlugins CXX)
+#==============================================================================
+# CMake build for Custom Weather Control Panel — X-Plane 12 native plugin (.xpl)
+#==============================================================================
+cmake_minimum_required(VERSION 3.16)
+project(CustomWeatherPanel LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Path to the unzipped X-Plane SDK (the folder that contains CHeaders/ and Libraries/)
-set(XPSDK "" CACHE PATH "X-Plane SDK folder")
-if(NOT XPSDK)
-  message(FATAL_ERROR "Pass the SDK folder: cmake -DXPSDK=/path/to/XPSDK ..")
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
 endif()
 
-if(WIN32)
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # no VC++ redistributable needed
+#------------------------------------------------------------------------------
+# Locate the X-Plane 12 SDK.  Set -DXPLANE_SDK_DIR="<path to SDK>" or export
+# XPLANE_SDK_DIR before configuring.
+#------------------------------------------------------------------------------
+if(NOT DEFINED XPLANE_SDK_DIR OR XPLANE_SDK_DIR STREQUAL "")
+    set(XPLANE_SDK_DIR "$ENV{XPLANE_SDK_DIR}")
 endif()
+if(NOT DEFINED XPLANE_SDK_DIR OR XPLANE_SDK_DIR STREQUAL "")
+    if(APPLE)
+        set(XPLANE_SDK_DIR "/Applications/X-Plane 12/Resources/plugins/SDK")
+    elseif(WIN32)
+        set(XPLANE_SDK_DIR "C:/X-Plane SDK")
+    else()
+        set(XPLANE_SDK_DIR "$ENV{HOME}/X-Plane SDK")
+    endif()
+endif()
+
+set(XPLANE_INCLUDE_DIR "${XPLANE_SDK_DIR}/C headers/XPLM")
+if(NOT EXISTS "${XPLANE_INCLUDE_DIR}/XPLMDefs.h")
+    set(XPLANE_INCLUDE_DIR "${XPLANE_SDK_DIR}/headers/XPLM")
+endif()
+if(NOT EXISTS "${XPLANE_INCLUDE_DIR}/XPLMDefs.h")
+    message(FATAL_ERROR
+        "X-Plane 12 SDK headers not found in ${XPLANE_SDK_DIR}.\n"
+        "  Pass -DXPLANE_SDK_DIR=\"<path to X-Plane SDK>\" to cmake.")
+endif()
+
 if(APPLE)
-  set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")
-  set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0")
+    set(XPLANE_LIB_DIR "${XPLANE_SDK_DIR}/Libs/Mac")
+elseif(WIN32)
+    set(XPLANE_LIB_DIR "${XPLANE_SDK_DIR}/Libs/Win")
+else()
+    set(XPLANE_LIB_DIR "${XPLANE_SDK_DIR}/Libs/Lin")
+endif()
+if(NOT IS_DIRECTORY "${XPLANE_LIB_DIR}")
+    set(XPLANE_LIB_DIR "${XPLANE_SDK_DIR}/Libs")
 endif()
 
-# add_xp_plugin(<target> <source> <output folder under build/>)
-# Output layout X-Plane expects: <folder>/64/<win|mac|lin>.xpl
-function(add_xp_plugin NAME SRC OUTSUB)
-  add_library(${NAME} MODULE ${SRC})
-  target_include_directories(${NAME} PRIVATE ${XPSDK}/CHeaders/XPLM ${XPSDK}/CHeaders/Widgets)
-  target_compile_definitions(${NAME} PRIVATE XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1)
+#------------------------------------------------------------------------------
+# Plugin target: a MODULE renamed to win.xpl / mac.xpl / lin.xpl
+#------------------------------------------------------------------------------
+add_library(CustomWeather MODULE main.cpp)
 
-  set(OUTDIR "$<1:${CMAKE_BINARY_DIR}/${OUTSUB}/64>")
-  set_target_properties(${NAME} PROPERTIES
-    PREFIX "" SUFFIX ".xpl"
-    LIBRARY_OUTPUT_DIRECTORY ${OUTDIR}
-    RUNTIME_OUTPUT_DIRECTORY ${OUTDIR})
+target_include_directories(CustomWeather PRIVATE "${XPLANE_INCLUDE_DIR}")
 
-  if(WIN32)
-    target_compile_definitions(${NAME} PRIVATE IBM=1)
-    target_link_directories(${NAME} PRIVATE ${XPSDK}/Libraries/Win)
-    target_link_libraries(${NAME} PRIVATE XPLM_64)
-    if(EXISTS ${XPSDK}/Libraries/Win/XPWidgets_64.lib)
-      target_link_libraries(${NAME} PRIVATE XPWidgets_64)
-    endif()
-    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME win)
-  elseif(APPLE)
-    target_compile_definitions(${NAME} PRIVATE APL=1)
-    find_library(XPLM_FW_${NAME} XPLM PATHS ${XPSDK}/Libraries/Mac NO_DEFAULT_PATH)
-    target_link_libraries(${NAME} PRIVATE ${XPLM_FW_${NAME}})
-    find_library(XPW_FW_${NAME} XPWidgets PATHS ${XPSDK}/Libraries/Mac NO_DEFAULT_PATH)
-    if(XPW_FW_${NAME})
-      target_link_libraries(${NAME} PRIVATE ${XPW_FW_${NAME}})
-    endif()
-    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME mac)
-  else()
-    target_compile_definitions(${NAME} PRIVATE LIN=1)
-    target_compile_options(${NAME} PRIVATE -fvisibility=hidden)
-    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME lin)
-  endif()
-endfunction()
+target_compile_definitions(CustomWeather PRIVATE XPLM400)
+if(MSVC)
+    target_compile_definitions(CustomWeather PRIVATE IBM _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(CustomWeather PRIVATE /W4 /WX- /EHsc /MD)
+    find_library(XPLM_WIN_LIB NAMES XPLM_64 PATHS "${XPLANE_LIB_DIR}" NO_DEFAULT_PATH REQUIRED)
+    target_link_libraries(CustomWeather PRIVATE "${XPLM_WIN_LIB}" opengl32.lib user32.lib)
+elseif(APPLE)
+    target_compile_definitions(CustomWeather PRIVATE APL)
+    target_compile_options(CustomWeather PRIVATE -Wall -Wextra -O2)
+    find_library(XPLM_FRAMEWORK NAMES XPLM PATHS "${XPLANE_LIB_DIR}" NO_DEFAULT_PATH REQUIRED)
+    target_link_libraries(CustomWeather PRIVATE "${XPLM_FRAMEWORK}" "-framework OpenGL")
+else()
+    target_compile_definitions(CustomWeather PRIVATE LIN)
+    target_compile_options(CustomWeather PRIVATE -Wall -Wextra -O2 -fPIC)
+    find_library(XPLM_LIBRARY NAMES XPLM_64 PATHS "${XPLANE_LIB_DIR}" NO_DEFAULT_PATH REQUIRED)
+    target_link_libraries(CustomWeather PRIVATE "${XPLM_LIBRARY}" GL)
+endif()
 
-# Ground Services (pushback + refuel)  ->  GroundServices/64/win.xpl
-add_xp_plugin(GroundServices src/ground_services.cpp GroundServices)
+# Output: win.xpl / mac.xpl / lin.xpl  (no "lib" prefix, no extra extension)
+if(WIN32)
+    set_target_properties(CustomWeather PROPERTIES OUTPUT_NAME win SUFFIX .xpl PREFIX "")
+elseif(APPLE)
+    set_target_properties(CustomWeather PROPERTIES OUTPUT_NAME mac SUFFIX .xpl PREFIX "")
+else()
+    set_target_properties(CustomWeather PROPERTIES OUTPUT_NAME lin SUFFIX .xpl PREFIX "")
+endif()
 
-# Visual Enhancer (slider panel + looks) -> GroundServices/VisualEnhancer/64/win.xpl
-# (nested so the existing cloud workflow still packages it without changes)
-add_xp_plugin(VisualEnhancer src/visual_enhancer.cpp GroundServices/VisualEnhancer)
+#------------------------------------------------------------------------------
+# Optional: install straight into X-Plane 12.
+#   cmake --install build --prefix "<X-Plane 12>/Resources/plugins/CustomWeather/64"
+#------------------------------------------------------------------------------
+if(DEFINED XPLANE_INSTALL_DIR AND NOT XPLANE_INSTALL_DIR STREQUAL "")
+    install(TARGETS CustomWeather
+            RUNTIME DESTINATION "${XPLANE_INSTALL_DIR}"
+            LIBRARY DESTINATION "${XPLANE_INSTALL_DIR}"
+            ARCHIVE DESTINATION "${XPLANE_INSTALL_DIR}")
+endif()
