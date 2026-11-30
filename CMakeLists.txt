@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(GroundServices CXX)
+project(XPlanePlugins CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,30 +18,46 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0")
 endif()
 
-add_library(GroundServices MODULE src/ground_services.cpp)
+# add_xp_plugin(<target> <source> <output folder under build/>)
+# Output layout X-Plane expects: <folder>/64/<win|mac|lin>.xpl
+function(add_xp_plugin NAME SRC OUTSUB)
+  add_library(${NAME} MODULE ${SRC})
+  target_include_directories(${NAME} PRIVATE ${XPSDK}/CHeaders/XPLM ${XPSDK}/CHeaders/Widgets)
+  target_compile_definitions(${NAME} PRIVATE XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1)
 
-target_include_directories(GroundServices PRIVATE ${XPSDK}/CHeaders/XPLM)
-target_compile_definitions(GroundServices PRIVATE XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1)
+  set(OUTDIR "$<1:${CMAKE_BINARY_DIR}/${OUTSUB}/64>")
+  set_target_properties(${NAME} PROPERTIES
+    PREFIX "" SUFFIX ".xpl"
+    LIBRARY_OUTPUT_DIRECTORY ${OUTDIR}
+    RUNTIME_OUTPUT_DIRECTORY ${OUTDIR})
 
-# Output layout X-Plane expects: GroundServices/64/<win|mac|lin>.xpl
-set(OUTDIR "$<1:${CMAKE_BINARY_DIR}/GroundServices/64>")
-set_target_properties(GroundServices PROPERTIES
-  PREFIX "" SUFFIX ".xpl"
-  LIBRARY_OUTPUT_DIRECTORY ${OUTDIR}
-  RUNTIME_OUTPUT_DIRECTORY ${OUTDIR})
+  if(WIN32)
+    target_compile_definitions(${NAME} PRIVATE IBM=1)
+    target_link_directories(${NAME} PRIVATE ${XPSDK}/Libraries/Win)
+    target_link_libraries(${NAME} PRIVATE XPLM_64)
+    if(EXISTS ${XPSDK}/Libraries/Win/XPWidgets_64.lib)
+      target_link_libraries(${NAME} PRIVATE XPWidgets_64)
+    endif()
+    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME win)
+  elseif(APPLE)
+    target_compile_definitions(${NAME} PRIVATE APL=1)
+    find_library(XPLM_FW_${NAME} XPLM PATHS ${XPSDK}/Libraries/Mac NO_DEFAULT_PATH)
+    target_link_libraries(${NAME} PRIVATE ${XPLM_FW_${NAME}})
+    find_library(XPW_FW_${NAME} XPWidgets PATHS ${XPSDK}/Libraries/Mac NO_DEFAULT_PATH)
+    if(XPW_FW_${NAME})
+      target_link_libraries(${NAME} PRIVATE ${XPW_FW_${NAME}})
+    endif()
+    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME mac)
+  else()
+    target_compile_definitions(${NAME} PRIVATE LIN=1)
+    target_compile_options(${NAME} PRIVATE -fvisibility=hidden)
+    set_target_properties(${NAME} PROPERTIES OUTPUT_NAME lin)
+  endif()
+endfunction()
 
-if(WIN32)
-  target_compile_definitions(GroundServices PRIVATE IBM=1)
-  target_link_directories(GroundServices PRIVATE ${XPSDK}/Libraries/Win)
-  target_link_libraries(GroundServices PRIVATE XPLM_64)
-  set_target_properties(GroundServices PROPERTIES OUTPUT_NAME win)
-elseif(APPLE)
-  target_compile_definitions(GroundServices PRIVATE APL=1)
-  find_library(XPLM_FW XPLM PATHS ${XPSDK}/Libraries/Mac NO_DEFAULT_PATH)
-  target_link_libraries(GroundServices PRIVATE ${XPLM_FW})
-  set_target_properties(GroundServices PROPERTIES OUTPUT_NAME mac)
-else()
-  target_compile_definitions(GroundServices PRIVATE LIN=1)
-  target_compile_options(GroundServices PRIVATE -fvisibility=hidden)
-  set_target_properties(GroundServices PROPERTIES OUTPUT_NAME lin)
-endif()
+# Ground Services (pushback + refuel)  ->  GroundServices/64/win.xpl
+add_xp_plugin(GroundServices src/ground_services.cpp GroundServices)
+
+# Visual Enhancer (slider panel + looks) -> GroundServices/VisualEnhancer/64/win.xpl
+# (nested so the existing cloud workflow still packages it without changes)
+add_xp_plugin(VisualEnhancer src/visual_enhancer.cpp GroundServices/VisualEnhancer)
