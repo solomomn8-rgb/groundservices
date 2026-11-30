@@ -20,13 +20,10 @@ if(NOT DEFINED XPLANE_SDK_DIR OR XPLANE_SDK_DIR STREQUAL "")
     set(XPLANE_SDK_DIR "$ENV{XPLANE_SDK_DIR}")
 endif()
 if(NOT DEFINED XPLANE_SDK_DIR OR XPLANE_SDK_DIR STREQUAL "")
-    if(APPLE)
-        set(XPLANE_SDK_DIR "/Applications/X-Plane 12/Resources/plugins/SDK")
-    elseif(WIN32)
-        set(XPLANE_SDK_DIR "C:/X-Plane SDK")
-    else()
-        set(XPLANE_SDK_DIR "$ENV{HOME}/X-Plane SDK")
-    endif()
+    message(FATAL_ERROR
+        "XPLANE_SDK_DIR is not set.\n"
+        "  Example: cmake -S . -B build -DXPLANE_SDK_DIR=\"C:/X-Plane SDK\"\n"
+        "  Or set the XPLANE_SDK_DIR environment variable before configuring.")
 endif()
 
 set(XPLANE_INCLUDE_DIR "${XPLANE_SDK_DIR}/C headers/XPLM")
