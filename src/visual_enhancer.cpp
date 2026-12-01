@@ -64,7 +64,7 @@ void pushWeather() {
 }
 void setCloud(int layer, int percent) {
     holdWeather();
-    setFi(g.cloudCover, layer, (float)percent);
+    setFi(g.cloudCover, layer, (float)percent / 100.0f);   // X-Plane 12: 0..1 ratio
     pushWeather();
 }
 
@@ -94,15 +94,15 @@ Slider g_sl[] = {
      [](int v, char* o, size_t n) { std::snprintf(o, n, "%d mi", v); }},
     {"Clouds layer 1", 0, 100,
      [](int v) { setCloud(0, v); },
-     []() { return (int)std::lround(getFi(g.cloudCover, 0)); },
+     []() { return (int)std::lround(getFi(g.cloudCover, 0) * 100.0f); },
      [](int v, char* o, size_t n) { std::snprintf(o, n, "%d%%", v); }},
     {"Clouds layer 2", 0, 100,
      [](int v) { setCloud(1, v); },
-     []() { return (int)std::lround(getFi(g.cloudCover, 1)); },
+     []() { return (int)std::lround(getFi(g.cloudCover, 1) * 100.0f); },
      [](int v, char* o, size_t n) { std::snprintf(o, n, "%d%%", v); }},
     {"Clouds layer 3", 0, 100,
      [](int v) { setCloud(2, v); },
-     []() { return (int)std::lround(getFi(g.cloudCover, 2)); },
+     []() { return (int)std::lround(getFi(g.cloudCover, 2) * 100.0f); },
      [](int v, char* o, size_t n) { std::snprintf(o, n, "%d%%", v); }},
     {"Rain", 0, 100,
      [](int v) { holdWeather(); setF(g.rain, (float)v / 100.0f); pushWeather(); },
